@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*-spot.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      ASSET: garm-provider-azure-linux-amd64.tgz
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make go-test
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -mod vendor -trimpath -o garm-provider-azure \
+            -ldflags "-s -w -X github.com/cloudbase/garm-provider-azure/provider.Version=$TAG" .
+          tar czf "$ASSET" garm-provider-azure
+          sha256sum "$ASSET"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "$TAG" --notes "Upstream main (204e91e) plus cloudbase/garm-provider-azure#80."
